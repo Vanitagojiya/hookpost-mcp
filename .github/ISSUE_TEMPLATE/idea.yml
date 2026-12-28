@@ -1,0 +1,11 @@
+name: An idea
+description: Something that would make these tools more useful
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes: { label: What are you trying to do?, description: "The task, not yet the solution" }
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes: { label: How could it work? }

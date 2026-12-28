@@ -1,0 +1,19 @@
+name: Something does not work
+description: The command line tool, the n8n node or a setup file behaves wrongly
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Please leave out API keys and private posts. For security problems write to support@hookstep.in."
+  - type: textarea
+    id: what
+    attributes: { label: What did you do, and what happened?, description: "The command or the step, and the message you got" }
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes: { label: What did you expect? }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: Version and system, placeholder: "hookpost 0.2.2, Node 22, Windows 11" }
+    validations: { required: true }

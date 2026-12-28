@@ -126,6 +126,8 @@ mcp [client]              MCP setup for an agent
 
 With none of `--at`, `--now` or `--draft`, the post goes into the channel's next free slot.
 
+`--now` together with `--draft` or `--at`, an unknown or misspelled option, or text without quotes stops the command before anything is sent.
+
 ### `--json`
 
 Every command takes `--json`: one JSON value on stdout, progress on stderr, and errors as `{"error": "...", "status": 401}` with exit code 1. That is the mode for agents.

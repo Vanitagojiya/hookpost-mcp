@@ -197,6 +197,55 @@ function positionals(args: string[]): string[] {
   return res;
 }
 
+// Every option a command knows. A name that is not here used to be ignored
+// without a word, so `--dratf` scheduled the post it was meant to keep back.
+const VALUE_FLAGS: Record<string, string[]> = {
+  login: ['key', 'host'],
+  auth: ['key', 'host'],
+  post: ['channel', 'at', 'media', 'thread', 'settings'],
+  schedule: ['channel', 'at', 'media', 'thread', 'settings'],
+  posts: ['days'],
+  analytics: ['days'],
+};
+const SWITCHES: Record<string, string[]> = {
+  login: ['open', 'no-open'],
+  auth: ['open', 'no-open'],
+  post: ['now', 'draft'],
+  schedule: ['now', 'draft'],
+  connect: ['open'],
+  preview: ['open'],
+};
+const COMMANDS = new Set([
+  'login', 'logout', 'whoami', 'auth', 'channels', 'connect', 'rules', 'post', 'schedule',
+  'posts', 'preview', 'delete', 'slot', 'upload', 'analytics', 'mcp',
+]);
+
+/** Stops before anything is sent when an option is unknown or has no value. */
+function checkOptions(args: string[]) {
+  const cmd = args[0];
+  const withValue = VALUE_FLAGS[cmd] || [];
+  const switches = SWITCHES[cmd] || [];
+  const known = [...withValue, ...switches].map((f) => `--${f}`).join(', ');
+  for (let i = 1; i < args.length; i++) {
+    const a = args[i];
+    if (!a.startsWith('--')) continue;
+    const name = a.slice(2);
+    if (switches.includes(name)) continue;
+    if (withValue.includes(name)) {
+      const value = args[i + 1];
+      if (value === undefined || value.startsWith('--')) throw new Error(`${a} needs a value.`);
+      i++;
+      continue;
+    }
+    const eq = name.indexOf('=');
+    if (eq > 0 && withValue.includes(name.slice(0, eq)))
+      throw new Error(`Write --${name.slice(0, eq)} <value> with a space, not "=".`);
+    throw new Error(
+      `Unknown option ${a} for \`hookpost ${cmd}\`. Nothing was sent. ${known ? `It takes: ${known}.` : 'It takes no options of its own.'}`
+    );
+  }
+}
+
 function openBrowser(url: string) {
   const cmd =
     process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
@@ -372,8 +421,14 @@ async function upload(source: string): Promise<{ id: string; path: string; name?
 // ---------- commands ----------
 
 async function createPost(argv: string[], requireAt: boolean) {
-  const text = positionals(argv)[1];
+  const [, text, ...rest] = positionals(argv);
   if (!text) throw new Error(`Usage: hookpost ${argv[0]} "your text" --channel <id>`);
+  if (rest.length)
+    // Unquoted text would go out as its first word only.
+    throw new Error(`Only one text is taken, and "${rest[0]}" came after it. Put the whole post in quotes.`);
+  const when = ['now', 'draft', 'at'].filter((f) => argv.includes(`--${f}`));
+  if (when.includes('now') && when.length > 1)
+    throw new Error(`--now and --${when.find((f) => f !== 'now')} do not go together. Nothing was sent. Keep one of them.`);
   const channels = flags(argv, 'channel');
   if (!channels.length)
     throw new Error('--channel is required. Run `hookpost channels` to list them.');
@@ -494,6 +549,12 @@ async function main() {
     console.log(VERSION);
     return;
   }
+
+  if (argv.includes('--help')) {
+    console.log(HELP);
+    return;
+  }
+  if (COMMANDS.has(cmd)) checkOptions(argv);
 
   if (cmd === 'login') return login(argv);
   if (cmd === 'logout' || (cmd === 'auth' && sub === 'logout')) {

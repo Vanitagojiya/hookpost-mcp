@@ -203,3 +203,43 @@ test('settings for several channels at once is refused', async () => {
   assert.equal(r.code, 1);
   assert.match(r.stderr, /single channel/);
 });
+
+const sentPosts = () => requests.filter((r) => r.method === 'POST' && r.url.endsWith('/posts')).length;
+const refuses = async (args, why) => {
+  const n = sentPosts();
+  const r = await run(args, { env: signedIn });
+  assert.equal(r.code, 1, `${args.join(' ')} should fail`);
+  assert.match(r.stderr, why);
+  assert.equal(sentPosts(), n, `${args.join(' ')} must not reach the API`);
+};
+
+test('--now never wins over --draft or --at: refused, nothing is sent', async () => {
+  await refuses(['post', 'Hi', '--channel', 'ch-x', '--draft', '--now'], /--now and --draft do not go together/);
+  await refuses(['post', 'Hi', '--now', '--channel', 'ch-x', '--draft'], /do not go together/);
+  await refuses(['post', 'Hi', '--channel', 'ch-x', '--now', '--at', '2099-01-01T00:00:00Z'], /--now and --at/);
+  await refuses(['schedule', 'Hi', '--channel', 'ch-x', '--now', '--at', '2099-01-01T00:00:00Z'], /--now and --at/);
+});
+
+test('an unknown or misspelled option stops the command before anything is sent', async () => {
+  await refuses(['post', 'Hi', '--channel', 'ch-x', '--dratf'], /Unknown option --dratf .*Nothing was sent.*--draft/);
+  await refuses(['post', 'Hi', '--channel', 'ch-x', '--at=2099-01-01T00:00:00Z'], /Write --at <value> with a space/);
+  await refuses(['post', 'Hi', '--channel', 'ch-x', '--at'], /--at needs a value/);
+  await refuses(['post', 'Hi', '--channel', 'ch-x', '--media', '--draft'], /--media needs a value/);
+  await refuses(['delete', 'p-0', '--dry-run'], /Unknown option --dry-run/);
+});
+
+test('text without quotes is refused instead of posting its first word', async () => {
+  await refuses(['post', 'Hello', 'world', '--channel', 'ch-x', '--now'], /Put the whole post in quotes/);
+  await refuses(['post', 'Hi', '--channel', 'ch-x', '\u2014draft'], /Put the whole post in quotes/);
+});
+
+test('--draft with --at stays a draft that carries its date; --help never posts', async () => {
+  const r = await run(['post', 'Hi', '--channel', 'ch-x', '--draft', '--at', '2099-01-01T00:00:00Z', '--json'], { env: signedIn });
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(last((q) => q.url.endsWith('/posts')).body.type, 'draft');
+  const n = sentPosts();
+  const h = await run(['post', 'Hi', '--channel', 'ch-x', '--help'], { env: signedIn });
+  assert.equal(h.code, 0);
+  assert.match(h.stdout, /--draft/);
+  assert.equal(sentPosts(), n);
+});
